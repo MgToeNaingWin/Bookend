@@ -1,5 +1,5 @@
-import cron from 'cron';
-import https from 'https';
+import cron from "cron";
+import https from "https";
 
 const job = new cron.CronJob("*/14 * * * *", function () {
   https
@@ -9,6 +9,8 @@ const job = new cron.CronJob("*/14 * * * *", function () {
       } else {
         console.log("API sending failed:", res.statusCode);
       }
+      // Consume response data to free up memory
+      res.resume();
     })
     .on("error", (e) => console.error("Error while sending:", e));
 });
