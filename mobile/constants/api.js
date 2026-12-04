@@ -1,0 +1,1 @@
+export const API_URL = "https://bookend-sgru.onrender.com/api";
