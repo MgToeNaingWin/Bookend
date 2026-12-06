@@ -21,13 +21,27 @@ const protectRoute = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Find user
-    const user = await User.findById(decoded.userId).select("-password");
-    if (!user) {
-      return res.status(401).json({ message: "User for this token no longer exists" });
+    // 🔍 DIAGNOSTIC: this will print the full JWT payload in your backend console
+    console.log("DECODED PAYLOAD:", decoded);
+
+    // Accept both common shapes so a signing-route mismatch doesn't break you
+    const userId = decoded.userId || decoded.id || decoded._id || decoded.sub;
+
+    if (!userId) {
+      console.error("JWT has no usable user id field. Payload was:", decoded);
+      return res.status(401).json({ message: "Invalid token payload" });
     }
 
-    req.user = user; // ← was `res.user` (bug #2)
+    // Find user
+    const user = await User.findById(userId).select("-password");
+    if (!user) {
+      console.warn(`No user found for id: ${userId}`);
+      return res
+        .status(401)
+        .json({ message: "Your session is out of date. Please log in again." });
+    }
+
+    req.user = user;
     next();
   } catch (error) {
     console.error("protectRoute error:", error.message);
