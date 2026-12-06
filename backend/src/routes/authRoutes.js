@@ -1,86 +1,89 @@
-import express from "express"
+import express from "express";
 import User from "../models/User.js";
-import "dotenv/config"
-import jwt from 'jsonwebtoken'
+import "dotenv/config";
+import jwt from "jsonwebtoken";
+
 const router = express.Router();
-const generateToken = (userID) =>{
-    return jwt.sign({userID}, process.env.JWT_SECRET,
-        {
-            expiresIn :"15d"
-        }
-    )
-}
-router.post("/register", async (req, res) =>{
-    try {
-        const {username , email, password} = req.body;
-        if (!username || !email || !password){
-            return res.status(400).json({message : "All Field are Required!"});
-        }
-        if (password.length<6){
-            return res.status(400).json({message : "The Password should be at least 6!"});
-        }
-        if(username.length<2){
-            return res.status(400).json({message : "The Username should be at least 2!"});
-        }
-        //User Already exist
-        const existingUser = await User.findOne({email});
-        if(existingUser){
-            return   res.status(400).json({message : "The User already Exists"});
-        }
-        const profileImage =  `https://api.dicebear.com/10.x/initials/svg?seed=${username}`;
-        const user = new User(
-            {
-                username,
-                email,
-                password,
-                profileImage
-            }
-        );
-        await user.save();
-        const token = generateToken(user._id);
-        res.status(201).json({
-            token,
-            user:{
-                _id :user.id,
-                username : user.username,
-                email : user.email,
-                profileImage : user.profileImage
-            }
-        })
-    } catch (error) {
-        console.log("Error in Register", error);
-        res.status(500).json({
-            message : "Internal Server Error"
-        })
+
+// ⚠️ FIX: sign with `userId` (lowercase), not `userID`
+const generateToken = (userId) => {
+  return jwt.sign({ userId }, process.env.JWT_SECRET, {
+    expiresIn: "15d",
+  });
+};
+
+router.post("/register", async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
+    if (!username || !email || !password) {
+      return res.status(400).json({ message: "All fields are required" });
     }
-});
+    if (password.length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+    if (username.length < 2) {
+      return res.status(400).json({ message: "Username must be at least 2 characters" });
+    }
 
-router.post("/login",async (req, res) =>{
-   try {
-    const {email , password} = req.body;
-    if(!email || !password ) return res.status(400).json({message :"All Fileds are required!"});
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ message: "User already exists" });
+    }
 
-    //Check for User
-    const user = await User.findOne({email});
-    if(!user) return res.status(401).json({message :"User does not exists!"});
-    const isPasswordCorrect = await user.comparePassword(password);
-    if(!isPasswordCorrect) return res.status(401).json({message:"Invalid credentials"});
+    const profileImage = `https://api.dicebear.com/10.x/initials/svg?seed=${username}`;
+
+    const user = new User({ username, email, password, profileImage });
+    await user.save();
+
     const token = generateToken(user._id);
-        res.status(201).json({
-            token,
-            user:{
-                _id :user.id,
-                username : user.username,
-                email : user.email,
-                profileImage : user.profileImage
-            }
-        })
-   } catch (error) {
-    console.log("Error in Login", error);
-        res.status(500).json({
-            message : "Internal Server Error"
-        })
-   }
+
+    res.status(201).json({
+      token,
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        profileImage: user.profileImage,
+      },
+    });
+  } catch (error) {
+    console.error("Register error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
 });
 
-export default router; 
+router.post("/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(401).json({ message: "User does not exist" });
+    }
+
+    const isPasswordCorrect = await user.comparePassword(password);
+    if (!isPasswordCorrect) {
+      return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    const token = generateToken(user._id);
+
+    res.status(200).json({
+      token,
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        profileImage: user.profileImage,
+      },
+    });
+  } catch (error) {
+    console.error("Login error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+export default router;
