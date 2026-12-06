@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -30,46 +30,50 @@ export default function Create() {
   const [loading, setLoading] = useState(false);
 
   const router = useRouter();
-  const { token } = useAuthStore();
+  const token = useAuthStore((s) => s.token);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
 
-  console.log("AUTH TOKEN:", token);
-  console.log("API_URL:", API_URL);
+  // Debug (remove before shipping)
+  useEffect(() => {
+    if (isHydrated) {
+      console.log("AUTH TOKEN:", token ? `${token.slice(0, 12)}...` : null);
+      console.log("API_URL:", API_URL);
+    }
+  }, [isHydrated, token]);
 
   const pickImage = async () => {
     try {
-      // request permission if needed
       if (Platform.OS !== "web") {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
         if (status !== "granted") {
-          Alert.alert("Permission Denied", "We need camera roll permissions to upload an image");
+          Alert.alert(
+            "Permission Denied",
+            "We need photo library permissions to upload an image"
+          );
           return;
         }
       }
 
-      // launch image library
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: "images",
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images ?? "images",
         allowsEditing: true,
         aspect: [4, 3],
-        quality: 0.5, // lower quality for smaller base64
+        quality: 0.5,
         base64: true,
       });
 
-      if (!result.canceled) {
-        setImage(result.assets[0].uri);
+      if (result.canceled) return;
 
-        // if base64 is provided, use it
-        if (result.assets[0].base64) {
-          setImageBase64(result.assets[0].base64);
-        } else {
-          // otherwise, convert to base64
-          const base64 = await FileSystem.readAsStringAsync(result.assets[0].uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
+      const asset = result.assets[0];
+      setImage(asset.uri);
 
-          setImageBase64(base64);
-        }
+      if (asset.base64) {
+        setImageBase64(asset.base64);
+      } else {
+        const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        setImageBase64(base64);
       }
     } catch (error) {
       console.error("Error picking image:", error);
@@ -78,23 +82,32 @@ export default function Create() {
   };
 
   const handleSubmit = async () => {
-    if (!title || !caption || !imageBase64 || !rating) {
+    if (!title.trim() || !caption.trim() || !imageBase64) {
       Alert.alert("Error", "Please fill in all fields");
+      return;
+    }
+
+    if (!isHydrated) {
+      Alert.alert("Please wait", "Still loading your account. Try again in a moment.");
       return;
     }
 
     if (!token) {
       Alert.alert("Error", "You are not signed in. Please log in again.");
+      router.replace("/(auth)");
       return;
     }
 
     try {
       setLoading(true);
 
-      // get file extension from URI or default to jpeg
+      // Determine image MIME type from URI extension
       const uriParts = image.split(".");
-      const fileType = uriParts[uriParts.length - 1];
-      const imageType = fileType ? `image/${fileType.toLowerCase()}` : "image/jpeg";
+      const fileType = uriParts[uriParts.length - 1]?.toLowerCase();
+      const imageType =
+        fileType && ["jpg", "jpeg", "png", "webp", "gif"].includes(fileType)
+          ? `image/${fileType === "jpg" ? "jpeg" : fileType}`
+          : "image/jpeg";
 
       const imageDataUrl = `data:${imageType};base64,${imageBase64}`;
 
@@ -109,14 +122,13 @@ export default function Create() {
           Accept: "application/json",
         },
         body: JSON.stringify({
-          title,
-          caption,
+          title: title.trim(),
+          caption: caption.trim(),
           rating: rating.toString(),
           image: imageDataUrl,
         }),
       });
 
-      // Read as text first so we can see exactly what the server sent.
       const raw = await response.text();
 
       console.log("STATUS:", response.status);
@@ -135,7 +147,9 @@ export default function Create() {
       }
 
       if (!response.ok) {
-        throw new Error(data.message || `Request failed with status ${response.status}`);
+        throw new Error(
+          data.message || `Request failed with status ${response.status}`
+        );
       }
 
       Alert.alert("Success", "Your book recommendation has been posted!");
@@ -144,7 +158,7 @@ export default function Create() {
       setRating(3);
       setImage(null);
       setImageBase64(null);
-      router.push("/");
+      router.replace("/(tabs)");
     } catch (error) {
       console.error("Error creating post:", error);
       Alert.alert("Error", error.message || "Something went wrong");
@@ -157,7 +171,11 @@ export default function Create() {
     const stars = [];
     for (let i = 1; i <= 5; i++) {
       stars.push(
-        <TouchableOpacity key={i} onPress={() => setRating(i)} style={styles.starButton}>
+        <TouchableOpacity
+          key={i}
+          onPress={() => setRating(i)}
+          style={styles.starButton}
+        >
           <Ionicons
             name={i <= rating ? "star" : "star-outline"}
             size={32}
@@ -174,7 +192,10 @@ export default function Create() {
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScrollView contentContainerStyle={styles.container} style={styles.scrollViewStyle}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        style={styles.scrollViewStyle}
+      >
         <View style={styles.card}>
           {/* HEADER */}
           <View style={styles.header}>
@@ -217,7 +238,11 @@ export default function Create() {
                   <Image source={{ uri: image }} style={styles.previewImage} />
                 ) : (
                   <View style={styles.placeholderContainer}>
-                    <Ionicons name="image-outline" size={40} color={COLORS.textSecondary} />
+                    <Ionicons
+                      name="image-outline"
+                      size={40}
+                      color={COLORS.textSecondary}
+                    />
                     <Text style={styles.placeholderText}>Tap to select image</Text>
                   </View>
                 )}
@@ -237,7 +262,11 @@ export default function Create() {
               />
             </View>
 
-            <TouchableOpacity style={styles.button} onPress={handleSubmit} disabled={loading}>
+            <TouchableOpacity
+              style={[styles.button, (!isHydrated || loading) && { opacity: 0.6 }]}
+              onPress={handleSubmit}
+              disabled={loading || !isHydrated}
+            >
               {loading ? (
                 <ActivityIndicator color={COLORS.white} />
               ) : (

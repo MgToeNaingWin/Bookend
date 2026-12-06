@@ -1,25 +1,28 @@
-import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from "zustand";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export const useAuthStore = create((set) => ({
+const API_URL = "https://bookend-sgru.onrender.com/api";
+
+export const useAuthStore = create((set, get) => ({
   user: null,
   token: null,
   isLoading: false,
+  isHydrated: false, // true once checkAuth has finished
 
   register: async (username, email, password) => {
     set({ isLoading: true });
     try {
-      const response = await fetch("https://bookend-sgru.onrender.com/api/auth/register", {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(`${API_URL}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, email, password }),
       });
 
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Something went wrong');
+      if (!response.ok) throw new Error(data.message || "Something went wrong");
 
-      await AsyncStorage.setItem('user', JSON.stringify(data.user));
-      await AsyncStorage.setItem('token', data.token);
+      await AsyncStorage.setItem("user", JSON.stringify(data.user));
+      await AsyncStorage.setItem("token", data.token);
 
       set({ token: data.token, user: data.user, isLoading: false });
       return { success: true };
@@ -32,17 +35,17 @@ export const useAuthStore = create((set) => ({
   login: async (email, password) => {
     set({ isLoading: true });
     try {
-      const response = await fetch("https://bookend-sgru.onrender.com/api/auth/login", {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Something went wrong!');
+      if (!response.ok) throw new Error(data.message || "Something went wrong!");
 
-      await AsyncStorage.setItem('user', JSON.stringify(data.user));
-      await AsyncStorage.setItem('token', data.token);
+      await AsyncStorage.setItem("user", JSON.stringify(data.user));
+      await AsyncStorage.setItem("token", data.token);
 
       set({ token: data.token, user: data.user, isLoading: false });
       return { success: true };
@@ -54,19 +57,20 @@ export const useAuthStore = create((set) => ({
 
   checkAuth: async () => {
     try {
-      const token = await AsyncStorage.getItem('token');
-      const userJson = await AsyncStorage.getItem('user');
+      const token = await AsyncStorage.getItem("token");
+      const userJson = await AsyncStorage.getItem("user");
       const user = userJson ? JSON.parse(userJson) : null;
 
-      set({ token, user });
+      set({ token, user, isHydrated: true });
     } catch (error) {
-      console.log('Checking auth failed:', error);
+      console.log("Checking auth failed:", error);
+      set({ isHydrated: true });
     }
   },
 
   logout: async () => {
-    await AsyncStorage.removeItem('token');
-    await AsyncStorage.removeItem('user');
+    await AsyncStorage.removeItem("token");
+    await AsyncStorage.removeItem("user");
     set({ token: null, user: null });
   },
 }));

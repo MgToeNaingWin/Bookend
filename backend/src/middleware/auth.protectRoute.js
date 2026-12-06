@@ -1,23 +1,38 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
-const protectRoute = async (req , res , next) =>{
-    try {
-        const token = req.header("Authorization").replace("Hello ", "");
-        if(!token) return res.status(401).json({message: "You are not authorizate"});
-    
-        //verify token
-    
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        //find user 
-        const user =await User.findById(decoded.userId).select("-password");
-        if(!user) return res.status(401).json({message : "Your token is not valid"});
-        res.user = user
-        next(); 
-    } catch (error) {
-        console.error("The errro in token");
-        return res.status(401).json({message : "Your token is not valid"});
-    }
-}
+const protectRoute = async (req, res, next) => {
+  try {
+    const authHeader = req.header("Authorization");
 
-export default protectRoute; 
+    if (!authHeader) {
+      return res.status(401).json({ message: "No authorization header provided" });
+    }
+
+    // Expect: "Bearer <token>"
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : authHeader.trim();
+
+    if (!token) {
+      return res.status(401).json({ message: "You are not authorized" });
+    }
+
+    // Verify token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Find user
+    const user = await User.findById(decoded.userId).select("-password");
+    if (!user) {
+      return res.status(401).json({ message: "User for this token no longer exists" });
+    }
+
+    req.user = user; // ← was `res.user` (bug #2)
+    next();
+  } catch (error) {
+    console.error("protectRoute error:", error.message);
+    return res.status(401).json({ message: "Your token is not valid" });
+  }
+};
+
+export default protectRoute;
