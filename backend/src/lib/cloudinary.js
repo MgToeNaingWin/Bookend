@@ -1,5 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
-import "dotenv/config";               // loads .env synchronously — do this FIRST
+import "dotenv/config";              
 import fs from "fs";
 
 // Validate env vars up front so misconfigs fail loudly
